@@ -27,7 +27,7 @@ jobs:
         uses: actions/cahce@v6
         with:
           path: ${{ runner.temp }}/alptrack-build-cache
-          key: docker-linux-${{ hashFilse('Dockerfile', 'Dockerfile.test', 'requirements*.txt') }}
+          key: docker-linux-${{ hashFiles('Dockerfile', 'Dockerfile.test', 'requirements*.txt') }}
           restore-keys:
             docker-linux-
       - name: Start Docker-in-Docker
