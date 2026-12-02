@@ -22,10 +22,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
       - name: Start Docker-in-Docker
         run: |
-          docker run -d --name alptrack-dind --privileged -e DOCKER_TLS_CERTDIR=/certs docker:29.8.0-dind
+          docker run -d --name alptrack-dind --privileged -e DOCKER_TLS_CERTDIR=/certs -v "$GITHUB_WORKSPACE:/workspace" -w /workspace docker:29.8.0-dind
 
           for i in $(seq 1 30); do
             if docker exec alptrack-dind docker -H unix:///var/run/docker.sock info >/dev/null 2>&1; then
@@ -42,6 +42,63 @@ jobs:
           docker exec alptrack-dind \
             docker -H unix:///var/run/docker.sock \
             run --rm hello-world
+      - name: Install tools inside DinD
+        run: |
+          docker exec alptrack-dind apk add --no-cache bash make python3 curl
+          docker exec alptrack-dind docker compose version
+      - name: Prepare CI database configuration
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import secrets
+
+          source = Path("docker-config.example")
+          target = Path("docker-config")
+          target.mkdir(mode=0o700, exist_ok=True)
+
+          replacements = {
+              "REPLACE_WITH_STRONG_POSTGRES_PASSWORD": secrets.token_hex(24),
+              "REPLACE_WITH_STRONG_TEST_POSTGRES_PASSWORD": secrets.token_hex(24),
+              "REPLACE_WITH_APP_PASSWORD": secrets.token_hex(24),
+              "REPLACE_WITH_TEST_APP_PASSWORD": secrets.token_hex(24),
+              "REPLACE_WITH_RANDOM_SECRET_32_PLUS_CHARS": secrets.token_hex(32),
+              "REPLACE_WITH_ANOTHER_RANDOM_SECRET_32_PLUS_CHARS": secrets.token_hex(32),
+              "local-test-only-not-production-secret-2026": secrets.token_hex(32),
+              "local-test-only-jwt-secret-2026": secrets.token_hex(32),
+          }
+
+          for template in source.iterdir():
+              content = template.read_text()
+
+              for old, new in replacements.items():
+                  content = content.replace(old, new)
+
+              if "REPLACE_WITH_" in content:
+                  raise RuntimeError(f"Unresolved template: {template.name}")
+
+              output = target / template.name
+              output.write_text(content)
+              output.chmod(0o600)
+
+          Path("lab4-compose.env").write_text(
+              "COMPOSE_PROJECT_NAME=alptracklab5ci\n"
+              "ALPTRACK_CONFIG_DIR=./docker-config\n"
+              "ALPTRACK_APP_PORT=8001\n"
+              "ALPTRACK_NO_NEW_PRIVILEGES=false\n"
+          )
+
+          print("CI configuration created")
+          PY
+          pg_gid=$(docker exec alptrack-dind docker run --rm --network none --entrypoint id postgres:17.11-bookworm -g postgres)
+
+          sudo chgrp "$pg_gid" docker-config/*.sql
+          chmod 640 docker-config/*.sql
+      - name: Run AlpTrack container check
+        run: |
+          docker exec -e DOCKER_HOST=unix:///var/run/docker.sock -w /workspace alptrack-dind bash -ec 'make container check'
+      - name: Show DinD logs on failure
+        if: failure()
+        run: docekr logs --tail 100 alptrack-dind || true
       - name: Cleanup
         if: always()
         run: docker rm -f alptrack-dind || true
