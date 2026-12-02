@@ -37,8 +37,9 @@ docker exec alp-track-db sh -c 'pg_dump -U "${POSTGRES_USER}" -d "${POSTGRES_DB}
 cp lab4-compose.env.example lab4-compose.env
 cp -a docker-config.example docker-config
 chmod 700 docker-config
-chmod 600 docker-config/*env docker-config/*.sql
+chmod 600 docker-config/*.env
 ```
+SQL-файлам первоначальной инициализации PostgreSQL необходимо отдельно предоставить права чтения для пользователя `postgres` внутри контейнера. Назначение всем SQL-файлам прав `600` может привести к ошибке `Permission denied`
 
 Отредактируйте значения в `docker-config/postgres.env`, `docker-config/app.env`, `docker-config/01-create-app-user.sql`, а также в `test-postgres.env`, `test-app.env`, `02-create-test-db.sql`:
 - `REPLACE_WITH_STRONG_POSTGRES_PASSWORD` и тестовый вариант - уникальные пароли администратора PostgreSQL;
