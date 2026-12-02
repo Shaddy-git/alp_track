@@ -24,7 +24,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
       - name: Restore Docker build cache
-        uses: actions/cahce@v6
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/alptrack-build-cache
           key: docker-linux-${{ hashFiles('Dockerfile', 'Dockerfile.test', 'requirements*.txt') }}
