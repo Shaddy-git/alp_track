@@ -32,3 +32,12 @@ dev-tests/
 # Резервные копии
 /backups/
 *.dump
+# ЛР4: локальная Docker-конфигурация
+/docker-config/
+/lab4-compose.env
+
+# Эти файлы содержат только шаблонные значения и нужны обоим участникам
+!/docker-config.example/*.env
+
+# Локальные архивы проекта
+/*.zip

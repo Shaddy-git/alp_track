@@ -1,48 +1,31 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+source "$(dirname "$0")/lib/lab4-docker.sh"
+lab4_init
 
-DB_CONTAINER="alp-track-db"
-DB_NAME="appdb"
-DB_USER="appuser"
-BACKUP_DIR="/var/backups/alp_track"
+backup_dir="${ALPTRACK_BACKUP_DIR:-$LAB4_ROOT/backups/container}"
+umask 077
+mkdir -p "$backup_dir"
+chmod 700 "$backup_dir"
 
-TIMESTAMP=$(date +"%Y%m%d_%H%M%S")
-BACKUP_FILE="${BACKUP_DIR}/${DB_NAME}_docker_${TIMESTAMP}.dump"
-TEMP_FILE="${BACKUP_FILE}.tmp"
-
-# Защищённый каталог резервных копий
-sudo install -d -o root -g root -m 700 "$BACKUP_DIR"
-
-# Проверка контейнера
-if [[ "$(sudo docker inspect -f '{{.State.Running}}' "$DB_CONTAINER")" != "true" ]]; then
-    echo "ERROR: PostgreSQL container is not running"
+id=$("${LAB4_DC[@]}" ps -q db)
+[[ -n "$id" && "$("${LAB4_DOCKER[@]}" inspect -f '{{.State.Running}}' "$id")" == true ]] || {
+    echo 'ERROR: основной контейнер PostgreSQL не запущен' >&2
     exit 1
-fi
+}
 
-trap 'sudo rm -f "$TEMP_FILE"' EXIT
+filename="$(date -u +%Y%m%dT%H%M%SZ)_${LAB4_PROJECT}.dump"
+output="$backup_dir/$filename"
+temp="$(mktemp "$backup_dir/.lab4_backup.XXXXXXXX")"
+trap 'rm -f "$temp"' EXIT
 
-echo "Creating Docker PostgreSQL backup..."
+echo "Создание backup базы проекта $LAB4_PROJECT..."
+"${LAB4_DC[@]}" exec -T db sh -euc \
+    'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc --no-owner --no-acl' > "$temp"
+"${LAB4_DC[@]}" exec -T db pg_restore --list < "$temp" >/dev/null
+[[ -s "$temp" ]] || { echo 'ERROR: архив пуст' >&2; exit 1; }
 
-# Дамп создаётся внутри контейнера, файл сохраняется на Linux-хосте
-sudo sh -c '
-    umask 077
-    docker exec "$1" pg_dump \
-        -U "$2" \
-        -d "$3" \
-        --format=custom \
-        --no-owner \
-        --no-acl \
-        > "$4"
-' sh "$DB_CONTAINER" "$DB_USER" "$DB_NAME" "$TEMP_FILE"
-
-# Проверка архива
-sudo pg_restore --list "$TEMP_FILE" > /dev/null
-
-# Завершение сохранения
-sudo mv "$TEMP_FILE" "$BACKUP_FILE"
-sudo chown root:root "$BACKUP_FILE"
-sudo chmod 600 "$BACKUP_FILE"
-
-echo "Backup created and verified:"
-sudo ls -lh "$BACKUP_FILE"
-echo "Backup path: $BACKUP_FILE"
+mv -- "$temp" "$output"
+chmod 600 "$output"
+trap - EXIT
+echo "Backup проверен: $output"
