@@ -27,7 +27,7 @@ jobs:
         run: |
           docker run -d \
             --name alptrack-dind \
-            -- privileged \
+            --privileged \
             -e DOCKER_TLS_CERTDIR=/certs \
             docker:29.8.0-dind
 
