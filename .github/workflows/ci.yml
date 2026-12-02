@@ -100,7 +100,7 @@ jobs:
           docker exec -e DOCKER_HOST=unix:///var/run/docker.sock -w /workspace alptrack-dind bash -ec 'make container-check' 2>&1 | tee ci-reports/container-check.log
       - name: Upload CI report
         if: always()
-        uses: action/upload-artifact@v7
+        uses: actions/upload-artifact@v7
         with:
           name: alptrack-ci-report
           path: ci-reports/container-check.log
