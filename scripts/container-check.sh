@@ -78,8 +78,36 @@ if grep -RniE '(^|[[:space:]])(FROM|image:)[[:space:]]+[^[:space:]]*:latest([[:s
 fi
 
 printf '[3/8] Сборка образов\n'
-"${LAB4_DC[@]}" build app
-"${LAB4_TDC[@]}" build test-runner
+# "${LAB4_DC[@]}" build app
+# "${LAB4_TDC[@]}" build test-runner
+
+if [[ "${ALPTRACK_CI_CACHE:-0}" == "1" ]]; then
+
+    docker buildx create --name alptrack-ci-builder --driver docker-container --use
+    docker buildx inspect --bootstrap
+
+    build_cached() {
+        local image="$1"
+        local dockerfile="$2"
+        local cache_name="$3"
+
+        docker buildx build --builder alptrack-ci-builder --file "$dockerfile" --tag "$image" --cache-from "type=local,src=/buildx-cache/$cache_name" \
+            --cache-to "type=local,dest=/buildx-cache/${cache_name}-new,mode=max" -- load .
+
+        rm -rf "/buildx-cache/$cache_name"
+        mv "/buildx-cache/${cache_name}-new" "/buldx-cache/$cache_name"
+    }
+
+    build_cached "$MAIN_IMAGE" Dockerfile app
+    build_cached "$TEST_IMAGE" Dockerfile.test test
+
+else
+
+    "${LAB4_DC[@]}" build app
+    "${LAB4_TDC[@]}" build test-runner
+
+fi
+
 
 printf '[4/8] Проверка непривилегированного пользователя и секретов\n'
 [[ "$("${LAB4_DOCKER[@]}" image inspect --format '{{.Config.User}}' "$MAIN_IMAGE")" == app ]] || fail 'Основной образ не USER app'

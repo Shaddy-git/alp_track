@@ -23,9 +23,16 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+      - name: Restore Docker build cache
+        uses: actions/cahce@v6
+        with:
+          path: ${{ runner.temp }}/alptrack-build-cache
+          key: docker-linux-${{ hashFilse('Dockerfile', 'Dockerfile.test', 'requirements*.txt') }}
+          restore-keys:
+            docker-linux-
       - name: Start Docker-in-Docker
         run: |
-          docker run -d --name alptrack-dind --privileged -e DOCKER_TLS_CERTDIR=/certs -v "$GITHUB_WORKSPACE:/workspace" -w /workspace docker:29.8.0-dind
+          docker run -d --name alptrack-dind --privileged -e DOCKER_TLS_CERTDIR=/certs -v "$GITHUB_WORKSPACE:/workspace" -v "$RUNNER_TEMP/alptrack-build-cache:/buildx-cache" -w /workspace docker:29.8.0-dind
 
           for i in $(seq 1 30); do
             if docker exec alptrack-dind docker -H unix:///var/run/docker.sock info >/dev/null 2>&1; then
@@ -46,6 +53,7 @@ jobs:
         run: |
           docker exec alptrack-dind apk add --no-cache bash make python3 curl
           docker exec alptrack-dind docker compose version
+          docker exec alptrack-dind docker buildx version
       - name: Prepare CI database configuration
         run: |
           python3 - <<'PY'
@@ -97,7 +105,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p ci-reports
-          docker exec -e DOCKER_HOST=unix:///var/run/docker.sock -w /workspace alptrack-dind bash -ec 'make container-check' 2>&1 | tee ci-reports/container-check.log
+          docker exec -e DOCKER_HOST=unix:///var/run/docker.sock -w /workspace alptrack-dind bash -ec 'ALPTRACK_CI_CACHE=1 make container-check' 2>&1 | tee ci-reports/container-check.log
       - name: Upload CI report
         if: always()
         uses: actions/upload-artifact@v7
