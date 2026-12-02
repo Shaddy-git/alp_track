@@ -36,3 +36,12 @@ node_modules/
 # Системные файлы
 .DS_Store
 Thumbs.db
+
+# ЛР4: локальная Docker-конфигурация
+/docker-config/
+/lab4-compose.env
+
+/docker-config.example/
+
+# Архивы БД и временные dump-файлы не должны попадать в Docker build context
+/backups/

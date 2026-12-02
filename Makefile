@@ -46,3 +46,10 @@ endif
 
 container-check:
 	bash scripts/container-check.sh
+
+.PHONY: container-backup container-restore-check
+container-backup:
+	bash scripts/container-backup.sh
+
+container-restore-check:
+	bash scripts/container-restore-check.sh "$(BACKUP_FILE)"
