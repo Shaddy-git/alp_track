@@ -95,7 +95,7 @@ jobs:
           chmod 640 docker-config/*.sql
       - name: Run AlpTrack container check
         run: |
-          docker exec -e DOCKER_HOST=unix:///var/run/docker.sock -w /workspace alptrack-dind bash -ec 'make container check'
+          docker exec -e DOCKER_HOST=unix:///var/run/docker.sock -w /workspace alptrack-dind bash -ec 'make container-check'
       - name: Show DinD logs on failure
         if: failure()
         run: docekr logs --tail 100 alptrack-dind || true
