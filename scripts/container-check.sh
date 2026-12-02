@@ -91,8 +91,7 @@ if [[ "${ALPTRACK_CI_CACHE:-0}" == "1" ]]; then
         local dockerfile="$2"
         local cache_name="$3"
 
-        docker buildx build --builder alptrack-ci-builder --file "$dockerfile" --tag "$image" --cache-from "type=local,src=/buildx-cache/$cache_name" \
-            --cache-to "type=local,dest=/buildx-cache/${cache_name}-new,mode=max" -- load .
+        docker buildx build --builder alptrack-ci-builder --file "$dockerfile" --tag "$image" --cache-from "type=local,src=/buildx-cache/$cache_name" --cache-to "type=local,dest=/buildx-cache/${cache_name}-new,mode=max" -- load "$PWD"
 
         rm -rf "/buildx-cache/$cache_name"
         mv "/buildx-cache/${cache_name}-new" "/buldx-cache/$cache_name"
