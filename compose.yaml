@@ -22,7 +22,7 @@ services:
     cpus: 1.0
     pids_limit: 128
     security_opt:
-      - no-new-privileges:true
+      - "no-new-privileges:${ALPTRACK_NO_NEW_PRIVILEGES:-true}"
 
   app:
     image: ${ALPTRACK_APP_IMAGE:-alp-track-app:0.1.0}
@@ -51,7 +51,7 @@ services:
     cpus: 0.75
     pids_limit: 128
     security_opt:
-      - no-new-privileges:true
+      - "no-new-privileges:${ALPTRACK_NO_NEW_PRIVILEGES:-true}"
 
 volumes:
   postgres_data:

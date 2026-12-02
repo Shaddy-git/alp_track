@@ -22,7 +22,7 @@ services:
     cpus: 0.5
     pids_limit: 128
     security_opt:
-      - no-new-privileges:true
+      - "no-new-privileges:${ALPTRACK_NO_NEW_PRIVILEGES:-true}"
 
   test-runner:
     image: ${ALPTRACK_TEST_IMAGE:-alp-track-test:0.1.0}
@@ -41,7 +41,7 @@ services:
     cpus: 0.75
     pids_limit: 128
     security_opt:
-      - no-new-privileges:true
+      - "no-new-privileges:${ALPTRACK_NO_NEW_PRIVILEGES:-true}"
 
 volumes:
   test_postgres_data:
