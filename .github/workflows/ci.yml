@@ -1,0 +1,53 @@
+name: AlpTrack CI
+
+on:
+  push:
+    branches:
+      - main
+      - feature/lab5-ci
+
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dind-check:
+    name: Docker-in-Docker check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Start Docker-in-Docker
+        run: |
+          docker run -d \
+            --name alptrack-dind \
+            -- privileged \
+            -e DOCKER_TLS_CERTDIR=/certs \
+            docker:29.8.0-dind
+
+          for i in $(seq 1 30); do
+            if docker exec alptrack-dind \
+              docker -H unix:///var/run/docker.sock info \
+              >/dev/null 2>&1; then
+              echo "Docker-in-Docker ready"
+              exit 0
+            fi
+            sleep 2
+          done
+
+          docker logs alptrack-dind
+          exit 1
+      - name: Test nested Docker
+        run: |
+          docker exec alptrack-dind \
+            docker -H unix:///var/run/docker.sock \
+            run --rm hello-world
+      - name: Cleanup
+        if: always()
+        run: docker rm -f alptrack-dind || true
