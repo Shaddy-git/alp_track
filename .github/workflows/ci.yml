@@ -95,7 +95,17 @@ jobs:
           chmod 640 docker-config/*.sql
       - name: Run AlpTrack container check
         run: |
-          docker exec -e DOCKER_HOST=unix:///var/run/docker.sock -w /workspace alptrack-dind bash -ec 'make container-check'
+          set -o pipefail
+          mkdir -p ci-reports
+          docker exec -e DOCKER_HOST=unix:///var/run/docker.sock -w /workspace alptrack-dind bash -ec 'make container-check' 2>&1 | tee ci-reports/container-check.log
+      - name: Upload CI report
+        if: always()
+        uses: action/upload-artifact@v7
+        with:
+          name: alptrack-ci-report
+          path: ci-reports/container-check.log
+          if-no-files-found: warn
+          retention-days: 7
       - name: Show DinD logs on failure
         if: failure()
         run: docekr logs --tail 100 alptrack-dind || true
