@@ -106,12 +106,43 @@ jobs:
           set -o pipefail
           mkdir -p ci-reports
           docker exec -e DOCKER_HOST=unix:///var/run/docker.sock -w /workspace alptrack-dind bash -ec 'ALPTRACK_CI_CACHE=1 make container-check' 2>&1 | tee ci-reports/container-check.log
+      - name: Scan source and dependencies
+        run: |
+          docker exec -e DOCKER_HOST=unix:///var/run/docker.sock alptrack-dind docker run --rm \
+            -v /workspace:/repo:ro \
+            -v /workspace/ci-reports:/reports \
+            -v alptrack-trivy-cache:/root/.cache/ \
+            aquasec/trivy:0.76.2 fs \
+            --scanners vuln,secret,misconfig \
+            --skip-dirs /repo/docker-config \
+            --skip-dirs /repo/ci-reports \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --exit-code 1 \
+            --format table \
+            --output /reports/trivy-source.txt \
+            /repo
+      - name: Scan Docker image
+        run: |
+          docker exec -e DOCKER_HOST=unix:///var/run/docker.sock alptrack-dind docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v /workspace/ci-reports:/reports \
+            -v alptrack-trivy-cache:/root/.cache/ \
+            aquasec/trivy:0.76.2 image \
+            --image-src docker \
+            --scanners vuln,secret \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --exit-code 1 \
+            --format table \
+            --output /reports/trivy-image.txt \
+            alp-track-app:0.1.0
       - name: Upload CI report
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: alptrack-ci-report
-          path: ci-reports/container-check.log
+          path: ci-reports/
           if-no-files-found: warn
           retention-days: 7
       - name: Show DinD logs on failure
