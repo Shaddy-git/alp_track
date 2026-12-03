@@ -2,6 +2,9 @@
 
 
 FROM python:3.14.10-slim-bookworm
+RUN apt-get update && \
+    apt-get upgrade -y && \
+    rm -rf /var/lib/apt/lists/*
 
 LABEL org.opencontainers.image.title="AlpTrack" \
       org.opencontainers.image.version="0.1.0" \
