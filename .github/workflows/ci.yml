@@ -122,14 +122,6 @@ jobs:
             --format table \
             --output /reports/trivy-source.txt \
             /repo
-      - name: Show installed Python packages
-        run: |
-          docker exec \
-            -e DOCKER_HOST=unix:///var/run/docker.sock \
-            alptrack-dind \
-            docker run --rm --entrypoint python \
-            alp-track-app:0.1.0 \
-            -m pip show msgpack setuptools urllib3 jaraco.context wheel
       - name: Scan Docker image
         run: |
           docker exec -e DOCKER_HOST=unix:///var/run/docker.sock alptrack-dind docker run --rm \
