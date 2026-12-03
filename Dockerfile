@@ -36,7 +36,7 @@ COPY requirements.txt /app/requirements.txt
 
 RUN pip install --no-cache-dir -r requirements.txt
 
-RUN python -m pip uninstall -y pip
+RUN python -m pip uninstall -y setuptools wheel pip
 
 # Копирование проекта
 COPY --chown=app:app . /app
