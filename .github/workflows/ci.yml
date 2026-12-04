@@ -1,0 +1,223 @@
+name: AlpTrack CI
+
+on:
+  push:
+    branches:
+      - main
+      - feature/lab5-ci
+
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dind-check:
+    name: Docker-in-Docker check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+      - name: Restore Docker build cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/alptrack-build-cache
+          key: docker-linux-${{ hashFiles('Dockerfile', 'Dockerfile.test', 'requirements*.txt') }}
+          restore-keys:
+            docker-linux-
+      - name: Start Docker-in-Docker
+        run: |
+          docker run -d --name alptrack-dind --privileged -e DOCKER_TLS_CERTDIR=/certs -v "$GITHUB_WORKSPACE:/workspace" -v "$RUNNER_TEMP/alptrack-build-cache:/buildx-cache" -w /workspace docker:29.8.0-dind
+
+          for i in $(seq 1 30); do
+            if docker exec alptrack-dind docker -H unix:///var/run/docker.sock info >/dev/null 2>&1; then
+              echo "Docker-in-Docker ready"
+              exit 0
+            fi
+            sleep 2
+          done
+
+          docker logs alptrack-dind
+          exit 1
+      - name: Test nested Docker
+        run: |
+          docker exec alptrack-dind \
+            docker -H unix:///var/run/docker.sock \
+            run --rm hello-world
+      - name: Install tools inside DinD
+        run: |
+          docker exec alptrack-dind apk add --no-cache bash make python3 curl
+          docker exec alptrack-dind docker compose version
+          docker exec alptrack-dind docker buildx version
+      - name: Prepare CI database configuration
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import secrets
+
+          source = Path("docker-config.example")
+          target = Path("docker-config")
+          target.mkdir(mode=0o700, exist_ok=True)
+
+          replacements = {
+              "REPLACE_WITH_STRONG_POSTGRES_PASSWORD": secrets.token_hex(24),
+              "REPLACE_WITH_STRONG_TEST_POSTGRES_PASSWORD": secrets.token_hex(24),
+              "REPLACE_WITH_APP_PASSWORD": secrets.token_hex(24),
+              "REPLACE_WITH_TEST_APP_PASSWORD": secrets.token_hex(24),
+              "REPLACE_WITH_RANDOM_SECRET_32_PLUS_CHARS": secrets.token_hex(32),
+              "REPLACE_WITH_ANOTHER_RANDOM_SECRET_32_PLUS_CHARS": secrets.token_hex(32),
+              "local-test-only-not-production-secret-2026": secrets.token_hex(32),
+              "local-test-only-jwt-secret-2026": secrets.token_hex(32),
+          }
+
+          for template in source.iterdir():
+              content = template.read_text()
+
+              for old, new in replacements.items():
+                  content = content.replace(old, new)
+
+              if "REPLACE_WITH_" in content:
+                  raise RuntimeError(f"Unresolved template: {template.name}")
+
+              output = target / template.name
+              output.write_text(content)
+              output.chmod(0o600)
+
+          Path("lab4-compose.env").write_text(
+              "COMPOSE_PROJECT_NAME=alptracklab5ci\n"
+              "ALPTRACK_CONFIG_DIR=./docker-config\n"
+              "ALPTRACK_APP_PORT=8001\n"
+              "ALPTRACK_NO_NEW_PRIVILEGES=false\n"
+          )
+
+          print("CI configuration created")
+          PY
+          pg_gid=$(docker exec alptrack-dind docker run --rm --network none --entrypoint id postgres:17.11-bookworm -g postgres)
+
+          sudo chgrp "$pg_gid" docker-config/*.sql
+          chmod 640 docker-config/*.sql
+      - name: Build and verify containers
+        run: |
+          set -o pipefail
+          mkdir -p ci-reports
+          chmod 777 ci-reports
+
+          docker exec -e DOCKER_HOST=unix:///var/run/docker.sock -w /workspace alptrack-dind bash -ec 'ALPTRACK_CI_CACHE=1 ALPTRACK_CI_STAGE=build make container-check' 2>&1 | tee ci-reports/build.log
+
+      - name: Style and static analysis
+        run: |
+          docker exec -e DOCKER_HOST=unix:///var/run/docker.sock alptrack-dind sh -ec '
+            docker run --rm --network none \
+              -v /workspace/ci-reports:/reports \
+              --entrypoint sh alp-track-test:0.1.0 -ec \
+              "python -m ruff check backend tests --output-format json > /reports/ruff.json && python -m bandit -r backend -ll -f json -o /reports/bandit.json"
+          '
+
+      - name: Database migrations and application health
+        run: |
+          set -o pipefail
+          docker exec -e DOCKER_HOST=unix:///var/run/docker.sock -w /workspace alptrack-dind bash -ec 'ALPTRACK_CI_STAGE=migrate make container-check' 2>&1 | tee ci-reports/migrations.log
+
+      - name: Pytest and isolated database
+        run: |
+          set -o pipefail
+          docker exec -e DOCKER_HOST=unix:///var/run/docker.sock -w /workspace alptrack-dind bash -ec 'ALPTRACK_CI_STAGE=test ALPTRACK_CI_REPORTS_DIR=/workspace/ci-reports make container-check' 2>&1 | tee ci-reports/tests.log
+      - name: Scan source and dependencies
+        run: |
+          docker exec -e DOCKER_HOST=unix:///var/run/docker.sock alptrack-dind docker run --rm \
+            -v /workspace:/repo:ro \
+            -v /workspace/ci-reports:/reports \
+            -v alptrack-trivy-cache:/root/.cache/ \
+            aquasec/trivy:0.76.2 fs \
+            --scanners vuln,secret,misconfig \
+            --skip-dirs /repo/docker-config \
+            --skip-dirs /repo/ci-reports \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --exit-code 1 \
+            --format table \
+            --output /reports/trivy-source.txt \
+            /repo
+      - name: Scan Docker image
+        run: |
+          docker exec -e DOCKER_HOST=unix:///var/run/docker.sock alptrack-dind docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v /workspace/ci-reports:/reports \
+            -v alptrack-trivy-cache:/root/.cache/ \
+            aquasec/trivy:0.76.2 image \
+            --image-src docker \
+            --scanners vuln,secret \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --exit-code 1 \
+            --format table \
+            --output /reports/trivy-image.txt \
+            alp-track-app:0.1.0
+      - name: Backup and restore check
+        run: |
+          set -o pipefail
+
+          docker exec \
+            -e DOCKER_HOST=unix:///var/run/docker.sock \
+            -w /workspace \
+            alptrack-dind \
+            bash -euo pipefail -c '
+              make container-backup
+
+              backup_file=$(find backups/container -maxdepth 1 -type f -name "*.dump" -print -quit)
+              test -n "$backup_file"
+
+              make container-restore-check BACKUP_FILE="$backup_file"
+            ' 2>&1 | tee ci-reports/backup-restore.log
+      - name: Upload CI report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: alptrack-ci-report
+          path: ci-reports/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Show DinD logs on failure
+        if: failure()
+        run: docekr logs --tail 100 alptrack-dind || true
+      - name: Cleanup
+        if: always()
+        run: docker rm -f alptrack-dind || true
+  publish:
+    name: Publish image to GHCR
+    needs: dind-check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build and publish image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: ghcr.io/shaddy-git/alp_track:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/Shaddy-git/alp_track

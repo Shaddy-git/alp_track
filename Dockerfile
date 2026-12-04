@@ -2,6 +2,9 @@
 
 
 FROM python:3.14.10-slim-bookworm
+RUN apt-get update && \
+    apt-get upgrade -y && \
+    rm -rf /var/lib/apt/lists/*
 
 LABEL org.opencontainers.image.title="AlpTrack" \
       org.opencontainers.image.version="0.1.0" \
@@ -32,6 +35,8 @@ RUN groupadd --system app && \
 COPY requirements.txt /app/requirements.txt
 
 RUN pip install --no-cache-dir -r requirements.txt
+
+RUN python -m pip uninstall -y setuptools wheel pip
 
 # Копирование проекта
 COPY --chown=app:app . /app

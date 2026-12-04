@@ -21,6 +21,12 @@ wait_healthy() {
     "${LAB4_DOCKER[@]}" logs --tail 40 "$cid" >&2
     fail "$service не стал healthy за время проверки"
 }
+CI_STAGE="${ALPTRACK_CI_STAGE:-all}"
+
+case "$CI_STAGE" in
+    all|build|migrate|test) ;;
+    *) fail "Неизвестный этап CI: $CI_STAGE" ;;
+esac
 
 printf '===== ALPTRACK LAB4 CONTAINER CHECK =====\n'
 echo '[1/8] Проверка Compose и изоляции'
@@ -69,6 +75,7 @@ assert u.hostname == "test-db" and u.path == "/alptrack_test", "Тесты до�
 assert t["DATABASE_URL"] == t["TEST_DATABASE_URL"], "Миграции и тесты должны обращаться к одной тестовой БД"
 PYCONFIG
 
+if [[ "$CI_STAGE" == all || "$CI_STAGE" == build ]]; then
 printf '[2/8] Анализ Dockerfile\n'
 for file in Dockerfile Dockerfile.test; do
     grep -Eq '^USER[[:space:]]+app$' "$file" || fail "$file: нет USER app"
@@ -78,8 +85,35 @@ if grep -RniE '(^|[[:space:]])(FROM|image:)[[:space:]]+[^[:space:]]*:latest([[:s
 fi
 
 printf '[3/8] Сборка образов\n'
-"${LAB4_DC[@]}" build app
-"${LAB4_TDC[@]}" build test-runner
+# "${LAB4_DC[@]}" build app
+# "${LAB4_TDC[@]}" build test-runner
+
+if [[ "${ALPTRACK_CI_CACHE:-0}" == "1" ]]; then
+
+    docker buildx create --name alptrack-ci-builder --driver docker-container --use
+    docker buildx inspect --bootstrap
+
+    build_cached() {
+        local image="$1"
+        local dockerfile="$2"
+        local cache_name="$3"
+
+        docker buildx build --builder alptrack-ci-builder --file "$dockerfile" --tag "$image" --cache-from "type=local,src=/buildx-cache/$cache_name" --cache-to "type=local,dest=/buildx-cache/${cache_name}-new,mode=max" --pull --load "$PWD"
+
+        rm -rf "/buildx-cache/$cache_name"
+        mv "/buildx-cache/${cache_name}-new" "/buildx-cache/$cache_name"
+    }
+
+    build_cached "$MAIN_IMAGE" Dockerfile app
+    build_cached "$TEST_IMAGE" Dockerfile.test test
+
+else
+
+    "${LAB4_DC[@]}" build app
+    "${LAB4_TDC[@]}" build test-runner
+
+fi
+
 
 printf '[4/8] Проверка непривилегированного пользователя и секретов\n'
 [[ "$("${LAB4_DOCKER[@]}" image inspect --format '{{.Config.User}}' "$MAIN_IMAGE")" == app ]] || fail 'Основной образ не USER app'
@@ -93,6 +127,9 @@ for image in "$MAIN_IMAGE" "$TEST_IMAGE"; do
         -c 'test ! -e /app/.env && test ! -e /app/.env.test && test ! -e /app/docker-config' || fail "В образ попали локальные конфигурации: $image"
 done
 
+fi
+
+if [[ "$CI_STAGE" == all || "$CI_STAGE" == migrate ]]; then
 printf '[5/8] Запуск основной PostgreSQL, миграций и приложения\n'
 "${LAB4_DC[@]}" up -d db
 MAIN_DB_ID=$("${LAB4_DC[@]}" ps -q db)
@@ -111,6 +148,12 @@ HEALTH=$(curl -fsS "http://127.0.0.1:$APP_PORT/health") || fail 'Не отвеч
 python3 -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["status"]=="ok" and d["database"]=="connected"' "$HEALTH" || fail '/health не прошёл'
 [[ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$APP_PORT/")" == 200 ]] || fail 'Frontend не отвечает HTTP 200'
 
+fi
+
+if [[ "$CI_STAGE" == all || "$CI_STAGE" == test ]]; then
+    MAIN_DB_ID=$("${LAB4_DC[@]}" ps -q db)
+    [[ -n "$MAIN_DB_ID" ]] || fail "Основная БД не запущена"
+    MAIN_DB_VOLUME=$(lab4_container_volume "$MAIN_DB_ID")
 echo '[6/8] Подготовка изолированного тестового проекта'
 [[ -z "$("${LAB4_TDC[@]}" ps -aq)" ]] || fail 'Тестовый контейнер уже существует; проверь прежде чем удалить'
 if "${LAB4_DOCKER[@]}" volume inspect "$TEST_VOLUME" >/dev/null 2>&1; then
@@ -133,7 +176,17 @@ TEST_DB_ID=$("${LAB4_TDC[@]}" ps -q test-db)
 wait_healthy "$TEST_DB_ID" test-db
 
 echo '[7/8] Миграции, Ruff, Bandit, pytest и покрытие >=40%'
-"${LAB4_TDC[@]}" run --rm --no-deps test-runner
+if [[ -n "${ALPTRACK_CI_REPORTS_DIR:-}" ]]; then
+    mkdir -p "$ALPTRACK_CI_REPORTS_DIR"
+    chmod 777 "$ALPTRACK_CI_REPORTS_DIR"
+
+    "${LAB4_TDC[@]}" run --rm --no-deps \
+        -v "$ALPTRACK_CI_REPORTS_DIR:/reports" \
+        -e "PYTEST_ADDOPTS=-p no:cacheprovider --junitxml=/reports/pytest.xml" \
+        test-runner
+else
+    "${LAB4_TDC[@]}" run --rm --no-deps test-runner
+fi
 
 echo '[8/8] Проверка исходного volume и API после тестов'
 "${LAB4_DOCKER[@]}" volume inspect "$MAIN_DB_VOLUME" >/dev/null || fail 'Исходный volume исчез'
@@ -144,3 +197,5 @@ echo "Состояние основной БД: $HEALTH"
 TEST_STARTED=0
 trap - EXIT
 printf '===== CONTAINER CHECK PASSED =====\n'
+
+fi

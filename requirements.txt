@@ -26,3 +26,10 @@ gunicorn==26.2.0
 
 # psycopg
 psycopg[binary]==3.3.9
+
+# Исправления уязвимостей, обнаруженных Trivy
+msgpack==1.2.3
+setuptools==78.1.1
+urllib3==2.8.0
+jaraco.context==6.1.0
+wheel==0.46.2
