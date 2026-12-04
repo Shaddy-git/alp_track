@@ -101,11 +101,32 @@ jobs:
 
           sudo chgrp "$pg_gid" docker-config/*.sql
           chmod 640 docker-config/*.sql
-      - name: Run AlpTrack container check
+      - name: Build and verify containers
         run: |
           set -o pipefail
           mkdir -p ci-reports
-          docker exec -e DOCKER_HOST=unix:///var/run/docker.sock -w /workspace alptrack-dind bash -ec 'ALPTRACK_CI_CACHE=1 make container-check' 2>&1 | tee ci-reports/container-check.log
+          chmod 777 ci-reports
+
+          docker exec -e DOCKER_HOST=unix:///var/run/docker.sock -w /workspace alptrack-dind bash -ec 'ALPTRACK_CI_CACHE=1 ALPTRACK_CI_STAGE=build make container-check' 2>&1 | tee ci-reports/build.log
+
+      - name: Style and static analysis
+        run: |
+          docker exec -e DOCKER_HOST=unix:///var/run/docker.sock alptrack-dind sh -ec '
+            docker run --rm --network none \
+              -v /workspace/ci-reports:/reports \
+              --entrypoint sh alp-track-test:0.1.0 -ec \
+              "python -m ruff check backend tests --output-format json > /reports/ruff.json && python -m bandit -r backend -ll -f json -o /reports/bandit.json"
+          '
+
+      - name: Database migrations and application health
+        run: |
+          set -o pipefail
+          docker exec -e DOCKER_HOST=unix:///var/run/docker.sock -w /workspace alptrack-dind bash -ec 'ALPTRACK_CI_STAGE=migrate make container-check' 2>&1 | tee ci-reports/migrations.log
+
+      - name: Pytest and isolated database
+        run: |
+          set -o pipefail
+          docker exec -e DOCKER_HOST=unix:///var/run/docker.sock -w /workspace alptrack-dind bash -ec 'ALPTRACK_CI_STAGE=test ALPTRACK_CI_REPORTS_DIR=/workspace/ci-reports make container-check' 2>&1 | tee ci-reports/tests.log
       - name: Scan source and dependencies
         run: |
           docker exec -e DOCKER_HOST=unix:///var/run/docker.sock alptrack-dind docker run --rm \
@@ -153,14 +174,6 @@ jobs:
 
               make container-restore-check BACKUP_FILE="$backup_file"
             ' 2>&1 | tee ci-reports/backup-restore.log
-      - name: Prepare test report
-        if: always()
-        run: |
-          if [ -f ci-reports/container-check.log ]; then
-            sed -n '/\[7\/8\]/,/\[8\/8\]/p' \
-              ci-reports/container-check.log \
-              > ci-reports/tests-quality.txt
-          fi
       - name: Upload CI report
         if: always()
         uses: actions/upload-artifact@v7

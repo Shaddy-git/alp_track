@@ -45,3 +45,4 @@ Thumbs.db
 
 # Архивы БД и временные dump-файлы не должны попадать в Docker build context
 /backups/
+/ci-reports/
