@@ -137,6 +137,30 @@ jobs:
             --format table \
             --output /reports/trivy-image.txt \
             alp-track-app:0.1.0
+      - name: Backup and restore check
+        run: |
+          set -o pipefail
+
+          docker exec \
+            -e DOCKER_HOST=unix:///var/run/docker.sock \
+            -w /workspace \
+            alptrack-dind \
+            bash -euo pipefail -c '
+              make container-backup
+
+              backup_file=$(find backups/container -maxdepth 1 -type f -name "*.dump" -print -quit)
+              test -n "$backup_file"
+
+              make container-restore-check BACKUP_FILE="$backup_file"
+            ' 2>&1 | tee ci-reports/backup-restore.log
+      - name: Prepare test report
+        if: always()
+        run: |
+          if [ -f ci-reports/container-check.log ]; then
+            sed -n '/\[7\/8\]/,/\[8\/8\]/p' \
+              ci-reports/container-check.log \
+              > ci-reports/tests-quality.txt
+          fi
       - name: Upload CI report
         if: always()
         uses: actions/upload-artifact@v7
