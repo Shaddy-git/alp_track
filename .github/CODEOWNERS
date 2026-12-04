@@ -1,12 +1,12 @@
 # Критические файлы и настройки CI
-/.github/ @Shaddy-git @iamfukuro
-/scripts/ @Shaddy-git @iamfukuro
-/tests/ @Shaddy-git @iamfukuro
+/.github/ @Shaddy-git @iamfukuro @redisqka
+/scripts/ @Shaddy-git @iamfukuro @redisqka
+/tests/ @Shaddy-git @iamfukuro @redisqka
 
-/Dockerfile @Shaddy-git @iamfukuro
-/Dockerfile.test @Shaddy-git @iamfukuro
-/compose.yaml @Shaddy-git @iamfukuro
-/compose.test.yaml @Shaddy-git @iamfukuro
-/Makefile @Shaddy-git @iamfukuro
-/requirements.txt @Shaddy-git @iamfukuro
-/requirements-dev.txt @Shaddy-git @iamfukuro
+/Dockerfile @Shaddy-git @iamfukuro @redisqka
+/Dockerfile.test @Shaddy-git @iamfukuro @redisqka
+/compose.yaml @Shaddy-git @iamfukuro @redisqka
+/compose.test.yaml @Shaddy-git @iamfukuro @redisqka
+/Makefile @Shaddy-git @iamfukuro @redisqka
+/requirements.txt @Shaddy-git @iamfukuro @redisqka
+/requirements-dev.txt @Shaddy-git @iamfukuro @redisqka
