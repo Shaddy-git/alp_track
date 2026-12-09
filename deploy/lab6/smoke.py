@@ -24,17 +24,25 @@ def api(path, method='GET', payload=None, token=None):
         body = response.read().decode('utf-8')
         return response.status, json.loads(body)
 
+last_error = None
 
 for attempt in range(30):
     try:
         code, health = api('/health')
-        if code == 200 and health.get('status') == 'ok' and health.get('database') == 'connected':
+        if (
+            code == 200
+            and health.get('status') == 'ok'
+            and health.get('database') == 'connected'
+        ):
             break
-    except (HTTPError, URLError, TimeoutError, ValueError):
-        pass
+        last_error = f'Unexpected health: {health}'
+
+    except (HTTPError, URLError, OSError, ValueError) as exc:
+        last_error = f'{type(exc).__name__}: {exc}'
+
     time.sleep(2)
 else:
-    raise SystemExit('FAIL: /health unavailable or database disconnected')
+    raise SystemExit(f'FAIL: /health unavailable: {last_error}')
 
 code, version = api('/version')
 assert code == 200 and version.get('version') == EXPECTED, f'Wrong release version: {version}'
