@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 TAG="${1:?Usage: deploy.sh <full-40-character-commit-SHA>}"
 [[ "$TAG" =~ ^[0-9a-f]{40}$ ]] || { echo 'ERROR: expected full 40-character git SHA' >&2; exit 2; }
-BASE=/home/alptrack-deploy/alptrack-staging
+BASE=/opt/alptrack-staging
 COMPOSE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/compose.yaml"
 SMOKE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/smoke.py"
 CURRENT="$BASE/current.env"
@@ -26,7 +26,7 @@ compose() { docker compose -f "$COMPOSE" "$@"; }
 echo "[1/5] Pull $IMAGE"
 docker pull "$IMAGE"
 
-CANDIDATE=$(mktemp "$BASE/candidate.XXXXXX")
+CANDIDATE=$(mktemp "$BASE/.candidate.XXXXXX")
 chmod 600 "$CANDIDATE"
 trap 'rm -f "$CANDIDATE"' EXIT
 printf 'ALPTRACK_IMAGE=%s\nALPTRACK_RELEASE=%s\n' "$IMAGE" "$TAG" > "$CANDIDATE"

@@ -3,7 +3,7 @@
 from pathlib import Path
 import secrets
 
-root = Path('/home/alptrack-deploy/alptrack-staging')
+root = Path('/opt/alptrack-staging')
 root.mkdir(mode=0o700, parents=True, exist_ok=True)
 root.chmod(0o700)
 files = [root / 'db.env', root / 'app.env']
