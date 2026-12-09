@@ -1,0 +1,43 @@
+name: alptrack-staging
+services:
+  db:
+    image: postgres:17.11-bookworm
+    restart: unless-stopped
+    env_file:
+      - /opt/alptrack-staging/db.env
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    mem_limit: 512m
+    security_opt:
+      - no-new-privileges:true
+
+  app:
+    image: ${ALPTRACK_IMAGE:?Set ALPTRACK_IMAGE}
+    restart: unless-stopped
+    env_file:
+      - /opt/alptrack-staging/app.env
+    environment:
+      ALPTRACK_RELEASE: ${ALPTRACK_RELEASE:?Set ALPTRACK_RELEASE}
+    ports:
+      - "127.0.0.1:8002:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
+    init: true
+    mem_limit: 384m
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  postgres_data:

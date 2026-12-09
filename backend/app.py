@@ -60,6 +60,11 @@ def create_app(config_class=Config):
                 "database": "disconnected"
             }), 500
     
+    # ЛР6: версия именно запущенного образа
+    @app.route('/version')
+    def version():
+        return jsonify({"app": "AlpTrack", "version": os.getenv("ALPTRACK_RELEASE", "dev")}), 200
+
     # Глобальные обработчики ошибок (защита от утечки стек-трейсов)
     @app.errorhandler(404)
     def not_found(error):
