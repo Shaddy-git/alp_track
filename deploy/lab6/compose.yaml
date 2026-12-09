@@ -4,7 +4,7 @@ services:
     image: postgres:17.11-bookworm
     restart: unless-stopped
     env_file:
-      - /opt/alptrack-staging/db.env
+      - /home/alptrack-deploy/alptrack-staging/db.env
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -20,7 +20,7 @@ services:
     image: ${ALPTRACK_IMAGE:?Set ALPTRACK_IMAGE}
     restart: unless-stopped
     env_file:
-      - /opt/alptrack-staging/app.env
+      - /home/alptrack-deploy/alptrack-staging/app.env
     environment:
       ALPTRACK_RELEASE: ${ALPTRACK_RELEASE:?Set ALPTRACK_RELEASE}
     ports:
