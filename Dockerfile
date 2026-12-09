@@ -2,7 +2,11 @@
 
 
 FROM python:3.14.10-slim-bookworm
-RUN apt-get update && \
+
+ARG SECURITY_REFRESH=2026-12-09
+
+RUN echo "Debian security refresh: ${SECURITY_REFRESH}" && \
+    apt-get update && \
     apt-get upgrade -y && \
     rm -rf /var/lib/apt/lists/*
 

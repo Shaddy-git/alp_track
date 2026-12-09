@@ -1,0 +1,48 @@
+name: AlpTrack CD staging
+
+on:
+  workflow_run:
+    workflows: ["AlpTrack CI"]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Full 40-character SHA of previously published image"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  staging:
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == 'Shaddy-git/alp_track') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: [self-hosted, Linux, X64, alptrack-staging]
+    environment: staging
+    timeout-minutes: 15
+    concurrency:
+      group: alptrack-staging
+      cancel-in-progress: false
+    steps:
+      - name: Checkout trusted deployment scripts from main
+        uses: actions/checkout@v6
+      - name: Login to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Deploy / smoke / rollback
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.image_tag }}
+        run: bash deploy/lab6/deploy.sh "$RELEASE_TAG"
+      - name: Docker registry logout
+        if: always()
+        run: docker logout ghcr.io || true
