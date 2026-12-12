@@ -51,9 +51,9 @@ def create_app(config_class=Config):
         try:
             db.session.execute(db.text('SELECT 1'))
             return jsonify({
-                "status": "ok",
+                "status": "error",
                 "database": "connected"
-            }), 200
+            }), 503
         except Exception:
             return jsonify({
                 "status": "error",
