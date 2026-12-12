@@ -49,10 +49,7 @@ def create_app(config_class=Config):
     @app.route('/health')
     def health():
         try:
-            db.session.execute(db.text('SELECT 1'))
-            if os.getenv("ALPTRACK_RELEASE"):
-                db.session.execute(db.text('SELECT 1 FROM nonexistent_health_table'))
-                
+            db.session.execute(db.text('SELECT 1'))    
             return jsonify({
                 "status": "ok",
                 "database": "connected"
