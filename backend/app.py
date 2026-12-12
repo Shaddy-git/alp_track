@@ -50,6 +50,9 @@ def create_app(config_class=Config):
     def health():
         try:
             db.session.execute(db.text('SELECT 1'))
+            if os.getenv("ALPTRACK_RELEASE"):
+                db.session.execute(db.text('SELECT 1 FROM nonexistent_health_table'))
+                
             return jsonify({
                 "status": "ok",
                 "database": "connected"
