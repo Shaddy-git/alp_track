@@ -11,3 +11,5 @@
 /requirements.txt @Shaddy-git @iamfukuro @redisqka
 /requirements-dev.txt @Shaddy-git @iamfukuro @redisqka
 /ansible/ @Shaddy-git @iamfukuro @redisqka
+/.github/workflows/iac.yml @Shaddy-git @iamfukuro @redisqka
+/.github/CODEOWNERS @Shaddy-git @iamfukuro @redisqka
