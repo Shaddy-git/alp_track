@@ -43,3 +43,61 @@ jobs:
           printf 'vault_secrets:\n  dev: {}\n  staging: {}\n' > ansible/vars/secrets.yml
           printf '[iac]\nlocalhost ansible_connection=local\n' > /tmp/inventory.ini
           ansible-playbook -i /tmp/inventory.ini ansible/site.yml --syntax-check
+
+
+  ansible-deploy:
+    name: Apply Ansible configuration
+    needs: ansible-check
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, Linux, X64, alptrack-staging]
+    environment: iac-deploy
+    timeout-minutes: 20
+
+    concurrency:
+      group: alptrack-iac-deploy
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Deploy infrastructure
+        shell: bash
+        env:
+          IAC_SUDO_PASSWORD: ${{ secrets.IAC_SUDO_PASSWORD }}
+          IAC_VAULT_PASSWORD: ${{ secrets.IAC_VAULT_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          test "$(id -un)" = "alptrack-deploy"
+          test "$(hostname -s)" = "alp-app"
+          test -r /home/alptrack-deploy/.ssh/alptrack_iac
+
+          umask 077
+          temp_dir="$(mktemp -d)"
+          trap 'rm -rf "$temp_dir"' EXIT
+
+          printf '[iac]\nalp-iac ansible_host=192.168.20.145 ansible_user=alptrack-admin ansible_ssh_private_key_file=/home/alptrack-deploy/.ssh/alptrack_iac\n' > "$temp_dir/inventory.ini"
+
+          python3 - "$temp_dir" <<'PY'
+          import json
+          import os
+          import pathlib
+          import sys
+
+          folder = pathlib.Path(sys.argv[1])
+          (folder / "vault.pass").write_text(
+              os.environ["IAC_VAULT_PASSWORD"] + "\n"
+          )
+          (folder / "become.json").write_text(
+              json.dumps({
+                  "ansible_become_password": os.environ["IAC_SUDO_PASSWORD"]
+              })
+          )
+          PY
+
+          ansible-playbook \
+            -i "$temp_dir/inventory.ini" \
+            ansible/site.yml \
+            --vault-password-file "$temp_dir/vault.pass" \
+            --extra-vars "@$temp_dir/become.json"
