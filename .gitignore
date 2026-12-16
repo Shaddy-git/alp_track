@@ -44,3 +44,7 @@ dev-tests/
 
 
 /ci-reports/
+
+# локальная конфигурация Ansible
+/ansible/inventory.ini
+/ansible/.vault_pass*

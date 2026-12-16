@@ -1,0 +1,9 @@
+---
+image_tag: "e6852bcebb35ff619b36a817cd48b58f4e6760dd"
+
+environments:
+  - name: dev
+    port: 8101
+
+  - name: staging
+    port: 8102

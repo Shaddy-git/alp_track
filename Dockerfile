@@ -3,7 +3,7 @@
 
 FROM python:3.14.10-slim-bookworm
 
-ARG SECURITY_REFRESH=2026-12-09
+ARG SECURITY_REFRESH=2026-12-16
 
 RUN echo "Debian security refresh: ${SECURITY_REFRESH}" && \
     apt-get update && \
