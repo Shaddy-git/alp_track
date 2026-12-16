@@ -68,9 +68,11 @@ jobs:
           IAC_VAULT_PASSWORD: ${{ secrets.IAC_VAULT_PASSWORD }}
         run: |
           set -euo pipefail
-
+          
+          echo "Runner user: $(id -un)"
+          echo "Runner host: $(hostname -s)"
           test "$(id -un)" = "alptrack-deploy"
-          test "$(hostname -s)" = "alp-app"
+          test "$(hostname -s)" = "alp-track-app"
           test -r /home/alptrack-deploy/.ssh/alptrack_iac
 
           umask 077
