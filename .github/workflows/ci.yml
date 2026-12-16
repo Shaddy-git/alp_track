@@ -32,8 +32,7 @@ jobs:
             docker-linux-
       - name: Start Docker-in-Docker
         run: |
-          docker run -d --name alptrack-dind --privileged -e DOCKER_TLS_CERTDIR=/certs -v "$GITHUB_WORKSPACE:/workspace" -v "$RUNNER_TEMP/alptrack-build-cache:/buildx-cache" -w /workspace docker:29.8.0-dind
-
+          docker run -d --name alptrack-dind --privileged -e DOCKER_TLS_CERTDIR=/certs -v "$GITHUB_WORKSPACE:/workspace" -v "$RUNNER_TEMP/alptrack-build-cache:/buildx-cache" -w /workspace public.ecr.aws/docker/library/docker:29.8.0-dind
           for i in $(seq 1 30); do
             if docker exec alptrack-dind docker -H unix:///var/run/docker.sock info >/dev/null 2>&1; then
               echo "Docker-in-Docker ready"
@@ -184,7 +183,7 @@ jobs:
           retention-days: 7
       - name: Show DinD logs on failure
         if: failure()
-        run: docekr logs --tail 100 alptrack-dind || true
+        run: doсker logs --tail 100 alptrack-dind || true
       - name: Cleanup
         if: always()
         run: docker rm -f alptrack-dind || true
