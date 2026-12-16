@@ -1,0 +1,217 @@
+---
+- name: Prepare AlpTrack server
+  hosts: iac
+  become: true
+
+  vars:
+    ssh_password_auth: 'no'
+
+  vars_files:
+    - vars/environments.yml
+    - vars/secrets.yml
+
+  tasks:
+    - name: Create AlpTrack directory
+      ansible.builtin.file:
+        path: /opt/alptrack
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Create AlpTrack group
+      ansible.builtin.group:
+        name: alptrack
+        state: present
+
+    - name: Create AlpTrack service user
+      ansible.builtin.user:
+        name: alptrack
+        group: alptrack
+        system: true
+        shell: /usr/sbin/nologin
+        create_home: false
+        state: present
+
+    - name: Install base packages
+      ansible.builtin.apt:
+        name:
+          - curl
+          - git
+          - ca-certificates
+          - ufw
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Allow SSH
+      community.general.ufw:
+        rule: allow
+        port: '22'
+        proto: tcp
+
+    - name: Deny incoming traffic
+      community.general.ufw:
+        default: deny
+        direction: incoming
+
+    - name: Enable UFW
+      community.general.ufw:
+        state: enabled
+
+    - name: Install Docker and Compose
+      ansible.builtin.apt:
+        name:
+          - docker.io
+          - docker-compose-v2
+        state: present
+        update_cache: true
+
+    - name: Start and enable Docker
+      ansible.builtin.systemd_service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Create application data directory
+      ansible.builtin.file:
+        path: /opt/alptrack/data
+        state: directory
+        owner: alptrack
+        group: alptrack
+        mode: '0750'
+
+    - name: Create configuration directory
+      ansible.builtin.file:
+        path: /etc/alptrack
+        state: directory
+        owner: root
+        group: alptrack
+        mode: '0750'
+
+    - name: Configure SSH
+      ansible.builtin.template:
+        src: templates/01-alptrack.conf.j2
+        dest: /etc/ssh/sshd_config.d/01-alptrack.conf
+        owner: root
+        group: root
+        mode: '0644'
+        validate: '/usr/sbin/sshd -t -f %s'
+      notify: Reload SSH
+
+    - name: Create environment directories
+      ansible.builtin.file:
+        path: "/opt/alptrack/{{ item.name }}"
+        state: directory
+        owner: alptrack
+        group: alptrack
+        mode: '0750'
+      loop: "{{ environments }}"
+
+    - name: Generate Docker Compose configurations
+      ansible.builtin.template:
+        src: templates/compose.yml.j2
+        dest: "/opt/alptrack/{{ item.name }}/compose.yml"
+        owner: root
+        group: alptrack
+        mode: '0640'
+      loop: "{{ environments }}"
+
+    - name: Generate PostgreSQL configuration
+      ansible.builtin.template:
+        src: templates/db.env.j2
+        dest: "/opt/alptrack/{{ item.name }}/db.env"
+        owner: root
+        group: root
+        mode: '0600'
+      loop: "{{ environments }}"
+      no_log: true
+
+    - name: Generate application configuration
+      ansible.builtin.template:
+        src: templates/app.env.j2
+        dest: "/opt/alptrack/{{ item.name }}/app.env"
+        owner: root
+        group: root
+        mode: '0600'
+      loop: "{{ environments }}"
+      no_log: true
+
+    - name: Start PostgreSQL
+      community.docker.docker_compose_v2:
+        project_src: "/opt/alptrack/{{ item.name }}"
+        files:
+          - compose.yml
+        services:
+          - db
+        state: present
+      loop: "{{ environments }}"
+
+    - name: Wait for PostgreSQL
+      ansible.builtin.command:
+        argv:
+          - docker
+          - exec
+          - "alptrack-{{ item.name }}-db-1"
+          - pg_isready
+          - -U
+          - appuser
+          - -d
+          - appdb
+      register: db_ready
+      changed_when: false
+      until: db_ready.rc == 0
+      retries: 15
+      delay: 3
+      loop: "{{ environments }}"
+
+    - name: Apply database migrations
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - -f
+          - "/opt/alptrack/{{ item.name }}/compose.yml"
+          - run
+          - --rm
+          - --no-deps
+          - --workdir
+          - /app
+          - app
+          - python
+          - -m
+          - flask
+          - --app
+          - manage.py
+          - db
+          - upgrade
+      register: migration_result
+      changed_when: "'Running upgrade' in (migration_result.stdout ~ migration_result.stderr)"
+      loop: "{{ environments }}"
+
+    - name: Start AlpTrack application
+      community.docker.docker_compose_v2:
+        project_src: "/opt/alptrack/{{ item.name }}"
+        files:
+          - compose.yml
+        services:
+          - app
+        state: present
+        dependencies: false
+      loop: "{{ environments }}"
+
+    - name: Check application health
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ item.port }}/health"
+        status_code: 200
+      register: health_result
+      until: health_result.status == 200
+      retries: 15
+      delay: 3
+      loop: "{{ environments }}"
+
+  handlers:
+    - name: Reload SSH
+      ansible.builtin.systemd_service:
+        name: ssh
+        state: reloaded
