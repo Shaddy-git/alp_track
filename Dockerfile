@@ -21,6 +21,7 @@ LABEL org.opencontainers.image.title="AlpTrack" \
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
+    PROMETHEUS_MULTIPROC_DIR=/tmp/prometheus-multiproc \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
 # Рабочая директория
@@ -44,7 +45,8 @@ RUN python -m pip uninstall -y setuptools wheel pip
 
 # Копирование проекта
 COPY --chown=app:app . /app
-
+RUN install -d -o app -g app /tmp/prometheus-multiproc && \
+    chmod 755 /app/scripts/start-app.sh
 # Переход в каталог backend
 WORKDIR /app/backend
 
@@ -58,4 +60,4 @@ EXPOSE 8000
 STOPSIGNAL SIGTERM
 
 # Запуск Gunicorn
-CMD ["gunicorn", "--no-control-socket", "--workers", "2", "--bind", "0.0.0.0:8000", "--access-logfile", "-", "--error-logfile", "-", "app:create_app()"]
+CMD ["/app/scripts/start-app.sh"]
