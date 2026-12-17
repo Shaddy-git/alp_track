@@ -48,7 +48,7 @@
                       "kind": "DataQuery",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "up{job=\"alptrack\"}",
+                        "expr": "up{\r\n  job=\"alptrack\",\r\n  instance=\"192.168.241.10:8002\"\r\n}",
                         "legendFormat": "__auto",
                         "range": true
                       },
@@ -132,7 +132,7 @@
                       "kind": "DataQuery",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "sum(rate(alptrack_http_requests_total[5m]))",
+                        "expr": "sum(\r\n  rate(\r\n    alptrack_http_requests_total{\r\n      job=\"alptrack\",\r\n      instance=\"192.168.241.10:8002\"\r\n    }[5m]\r\n  )\r\n)",
                         "legendFormat": "__auto",
                         "range": true
                       },
@@ -246,7 +246,7 @@
                       "kind": "DataQuery",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "100 *\r\n(\r\n  sum(rate(alptrack_http_requests_total{status_code=~\"5..\"}[5m]))\r\n  or vector(0)\r\n)\r\n/\r\nclamp_min(sum(rate(alptrack_http_requests_total[5m])), 0.001)",
+                        "expr": "100 *\r\n(\r\n  sum(rate(alptrack_http_requests_total{\r\n    job=\"alptrack\",\r\n    instance=\"192.168.241.10:8002\",\r\n    status_code=~\"5..\"\r\n  }[5m]))\r\n  or vector(0)\r\n)\r\n/\r\nclamp_min(\r\n  sum(rate(alptrack_http_requests_total{\r\n    job=\"alptrack\",\r\n    instance=\"192.168.241.10:8002\"\r\n  }[5m])),\r\n  0.001\r\n)",
                         "legendFormat": "__auto",
                         "range": true
                       },
@@ -360,7 +360,7 @@
                       "kind": "DataQuery",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "1000 * histogram_quantile(\r\n  0.95,\r\n  sum by (le) (\r\n    rate(alptrack_http_request_duration_seconds_bucket[5m])\r\n  )\r\n)",
+                        "expr": "1000 * histogram_quantile(\r\n  0.95,\r\n  sum by (le) (\r\n    rate(alptrack_http_request_duration_seconds_bucket{\r\n      job=\"alptrack\",\r\n      instance=\"192.168.241.10:8002\"\r\n    }[5m])\r\n  )\r\n)",
                         "legendFormat": "__auto",
                         "range": true
                       },
@@ -474,7 +474,7 @@
                       "kind": "DataQuery",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "alptrack_ascents_total",
+                        "expr": "alptrack_ascents_total{\r\n  job=\"alptrack\",\r\n  instance=\"192.168.241.10:8002\"\r\n}",
                         "legendFormat": "__auto",
                         "range": true
                       },
@@ -558,7 +558,7 @@
                       "kind": "DataQuery",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "100 * (\r\n  1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m]))\r\n)",
+                        "expr": "100 * (\r\n  1 - avg by (instance) (\r\n    rate(\r\n      node_cpu_seconds_total{\r\n        job=\"node-exporter\",\r\n        instance=\"192.168.241.10:9100\",\r\n        mode=\"idle\"\r\n      }[5m]\r\n    )\r\n  )\r\n)",
                         "legendFormat": "__auto",
                         "range": true
                       },
@@ -675,7 +675,7 @@
                       "kind": "DataQuery",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "100 * (\r\n  1 - node_memory_MemAvailable_bytes\r\n  / node_memory_MemTotal_bytes\r\n)",
+                        "expr": "100 * (\r\n  1 -\r\n  node_memory_MemAvailable_bytes{\r\n    job=\"node-exporter\",\r\n    instance=\"192.168.241.10:9100\"\r\n  }\r\n  /\r\n  node_memory_MemTotal_bytes{\r\n    job=\"node-exporter\",\r\n    instance=\"192.168.241.10:9100\"\r\n  }\r\n)",
                         "legendFormat": "__auto",
                         "range": true
                       },
@@ -792,7 +792,7 @@
                       "kind": "DataQuery",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "100 * (\r\n  1 -\r\n  node_filesystem_avail_bytes{\r\n    mountpoint=\"/\",\r\n    fstype!~\"tmpfs|overlay\"\r\n  }\r\n  /\r\n  node_filesystem_size_bytes{\r\n    mountpoint=\"/\",\r\n    fstype!~\"tmpfs|overlay\"\r\n  }\r\n)",
+                        "expr": "100 * (\r\n  1 -\r\n  node_filesystem_avail_bytes{\r\n    job=\"node-exporter\",\r\n    instance=\"192.168.241.10:9100\",\r\n    mountpoint=\"/\",\r\n    fstype!~\"tmpfs|overlay\"\r\n  }\r\n  /\r\n  node_filesystem_size_bytes{\r\n    job=\"node-exporter\",\r\n    instance=\"192.168.241.10:9100\",\r\n    mountpoint=\"/\",\r\n    fstype!~\"tmpfs|overlay\"\r\n  }\r\n)",
                         "legendFormat": "__auto",
                         "range": true
                       },
@@ -909,7 +909,7 @@
                       "kind": "DataQuery",
                       "spec": {
                         "editorMode": "code",
-                        "expr": "sum by (name) (\r\n  container_memory_working_set_bytes{name!=\"\"}\r\n) / 1024 / 1024",
+                        "expr": "topk(\r\n  10,\r\n  sum by (name) (\r\n    container_memory_working_set_bytes{\r\n      job=\"cadvisor\",\r\n      name!=\"\"\r\n    }\r\n  ) / 1024 / 1024\r\n)",
                         "legendFormat": "__auto",
                         "range": true
                       },
