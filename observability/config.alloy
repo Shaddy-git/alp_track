@@ -1,0 +1,38 @@
+discovery.docker "docker_containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "docker_containers" {
+  targets = discovery.docker.docker_containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+    replacement   = "$1"
+  }
+}
+
+loki.source.docker "docker_logs" {
+  host    = "unix:///var/run/docker.sock"
+  targets = discovery.relabel.docker_containers.output
+
+  labels = {
+    job  = "docker",
+    host = "server1",
+  }
+
+  forward_to = [loki.process.process_logs.receiver]
+}
+
+loki.process "process_logs" {
+  stage.docker {}
+
+  forward_to = [loki.write.remote.receiver]
+}
+
+loki.write "remote" {
+  endpoint {
+    url = "http://192.168.241.11:3100/loki/api/v1/push"
+  }
+}

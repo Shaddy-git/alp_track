@@ -2,6 +2,7 @@ import os
 from flask import Flask, jsonify
 from config import Config
 from extensions import db, migrate, jwt
+from observability import init_observability
 
 
 def create_app(config_class=Config):
@@ -77,6 +78,8 @@ def create_app(config_class=Config):
     @app.route("/")
     def index():
         return app.send_static_file("index.html")
+
+    init_observability(app)
 
     return app
 

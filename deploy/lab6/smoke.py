@@ -47,6 +47,24 @@ else:
 code, version = api('/version')
 assert code == 200 and version.get('version') == EXPECTED, f'Wrong release version: {version}'
 
+# Проверка доступности и содержимого Prometheus-метрик.
+with urlopen(BASE + '/metrics', timeout=5) as response:
+    metrics_body = response.read().decode('utf-8')
+    assert response.status == 200, 'Metrics endpoint returned an error'
+
+required_metrics = (
+    'alptrack_http_requests_total',
+    'alptrack_ascents_total',
+)
+
+missing_metrics = [
+    metric for metric in required_metrics
+    if metric not in metrics_body
+]
+
+assert not missing_metrics, (
+    f'Missing Prometheus metrics: {missing_metrics}'
+)
 # Real user scenario: register, login, read protected mountain catalogue.
 suffix = secrets.token_hex(6)
 username = f'ci_{suffix}'
@@ -62,4 +80,8 @@ code, logged_in = api('/api/auth/login', 'POST', {'username': username, 'passwor
 assert code == 200 and logged_in.get('access_token'), 'Login failed'
 code, mountains = api('/api/mountains', token=logged_in['access_token'])
 assert code == 200 and isinstance(mountains, list), 'Main user scenario failed'
-print(f'PASS: health, release {EXPECTED[:12]}, registration, login, mountains API')
+
+print(
+    f'PASS: health, metrics, release {EXPECTED[:12]}, '
+    'registration, login, mountains API'
+)
